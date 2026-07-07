@@ -1,0 +1,822 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
+<title>Pit Scout</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #16181c;
+    --surface: #1e2127;
+    --surface-2: #262a31;
+    --border: #2f333c;
+    --text: #e8e6e1;
+    --text-dim: #9098a3;
+    --accent: #d6a84f;
+    --accent-dim: #a5813c;
+    --accent-2: #5b8266;
+    --danger: #c1554d;
+    --danger-dim: #7a3a35;
+    --radius: 10px;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'IBM Plex Sans', sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .mono { font-family: 'IBM Plex Mono', monospace; }
+
+  /* ---- header / tabs ---- */
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    background: var(--bg);
+    border-bottom: 1px solid var(--border);
+    padding: 14px 16px 0 16px;
+  }
+
+  .title-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 12px;
+  }
+
+  .title-row h1 {
+    font-size: 19px;
+    margin: 0;
+    letter-spacing: 0.3px;
+  }
+
+  .title-row h1 .tag {
+    color: var(--accent);
+    font-family: 'IBM Plex Mono', monospace;
+    font-weight: 600;
+  }
+
+  .title-row .count {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+
+  nav.tabs {
+    display: flex;
+    gap: 4px;
+  }
+
+  nav.tabs button {
+    flex: 1;
+    background: none;
+    border: none;
+    color: var(--text-dim);
+    font-family: 'IBM Plex Sans', sans-serif;
+    font-size: 13.5px;
+    font-weight: 500;
+    padding: 10px 4px;
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+  }
+
+  nav.tabs button.active {
+    color: var(--text);
+    border-bottom: 2px solid var(--accent);
+  }
+
+  main {
+    max-width: 640px;
+    margin: 0 auto;
+    padding: 16px 16px 100px 16px;
+  }
+
+  .view { display: none; }
+  .view.active { display: block; }
+
+  /* ---- pit card / signature element ---- */
+  .pit-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px 16px;
+    margin-bottom: 14px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .pit-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0;
+    width: 4px;
+    height: 100%;
+    background: var(--accent);
+  }
+
+  .field-group {
+    margin-bottom: 16px;
+  }
+
+  .field-group label {
+    display: block;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: var(--text-dim);
+    margin-bottom: 6px;
+    font-weight: 600;
+  }
+
+  input[type=text], input[type=number], textarea, select {
+    width: 100%;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    padding: 12px;
+    font-size: 15px;
+    font-family: 'IBM Plex Sans', sans-serif;
+  }
+
+  input.mono-input { font-family: 'IBM Plex Mono', monospace; font-size: 20px; font-weight: 600; }
+
+  textarea { min-height: 64px; resize: vertical; }
+
+  .rating-row {
+    display: flex;
+    gap: 8px;
+  }
+
+  .rating-row button {
+    flex: 1;
+    padding: 12px 0;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text-dim);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .rating-row button.selected {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #16181c;
+  }
+
+  .yn-row { display: flex; gap: 8px; }
+  .yn-row button {
+    flex: 1;
+    padding: 12px 0;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text-dim);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .yn-row button.selected {
+    background: var(--accent-2);
+    border-color: var(--accent-2);
+    color: #0f1512;
+  }
+
+  .btn {
+    display: inline-block;
+    padding: 13px 18px;
+    border-radius: 8px;
+    border: none;
+    font-family: 'IBM Plex Sans', sans-serif;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: center;
+  }
+  .btn-primary { background: var(--accent); color: #16181c; width: 100%; }
+  .btn-primary:active { background: var(--accent-dim); }
+  .btn-secondary { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
+  .btn-danger { background: transparent; color: var(--danger); border: 1px solid var(--danger-dim); }
+  .btn-small { padding: 8px 12px; font-size: 13px; }
+
+  .btn-row { display: flex; gap: 8px; margin-top: 18px; }
+  .btn-row .btn { flex: 1; }
+
+  /* ---- list view ---- */
+  .list-controls {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .list-controls input[type=text] { flex: 1; }
+  .list-controls select { width: auto; }
+
+  .team-row {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px;
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    cursor: pointer;
+  }
+
+  .team-num-tag {
+    font-family: 'IBM Plex Mono', monospace;
+    font-weight: 700;
+    font-size: 17px;
+    color: var(--accent);
+    background: rgba(214,168,79,0.1);
+    border: 1px solid var(--accent-dim);
+    border-radius: 6px;
+    padding: 6px 10px;
+    min-width: 62px;
+    text-align: center;
+    flex-shrink: 0;
+  }
+
+  .team-info { flex: 1; min-width: 0; }
+  .team-info .name { font-weight: 600; font-size: 14.5px; }
+  .team-info .meta { font-size: 12.5px; color: var(--text-dim); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .team-rating { font-family: 'IBM Plex Mono', monospace; font-size: 13px; color: var(--text-dim); flex-shrink: 0; }
+
+  .empty-state {
+    text-align: center;
+    color: var(--text-dim);
+    padding: 60px 20px;
+    font-size: 14px;
+  }
+
+  /* ---- config view ---- */
+  .config-field {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px;
+    margin-bottom: 10px;
+  }
+  .config-field-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+  }
+  .config-field-header .idx { font-family: 'IBM Plex Mono', monospace; color: var(--text-dim); font-size: 12px; }
+  .config-field-row { display: flex; gap: 8px; margin-bottom: 8px; }
+  .config-field-row input, .config-field-row select { flex: 1; }
+  .options-input { margin-top: 8px; }
+  .options-input label { font-size: 11px; color: var(--text-dim); }
+
+  .fab-add {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: calc(100% - 32px);
+    max-width: 608px;
+  }
+
+  .toast {
+    position: fixed;
+    bottom: 90px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--accent);
+    color: #16181c;
+    padding: 10px 18px;
+    border-radius: 8px;
+    font-size: 13.5px;
+    font-weight: 600;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s ease;
+    z-index: 100;
+  }
+  .toast.show { opacity: 1; }
+
+  .loading-note {
+    text-align: center;
+    color: var(--text-dim);
+    font-size: 13px;
+    padding: 20px;
+  }
+
+  .section-label {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: var(--accent);
+    font-weight: 600;
+    margin: 22px 0 10px 0;
+  }
+  .section-label:first-child { margin-top: 0; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="title-row">
+    <h1>Pit <span class="tag">Scout</span></h1>
+    <span class="count mono" id="teamCount">0 teams</span>
+  </div>
+  <nav class="tabs">
+    <button class="active" data-view="scout">Scout</button>
+    <button data-view="list">Teams</button>
+    <button data-view="config">Configure</button>
+  </nav>
+</header>
+
+<main>
+
+  <!-- SCOUT / ADD-EDIT VIEW -->
+  <div class="view active" id="view-scout">
+    <div class="pit-card">
+      <div class="section-label">Team</div>
+      <div class="field-group">
+        <label>Team Number</label>
+        <input type="number" id="f-teamNumber" class="mono-input" placeholder="e.g. 12345" inputmode="numeric">
+      </div>
+      <div class="field-group">
+        <label>Team Name</label>
+        <input type="text" id="f-teamName" placeholder="e.g. Robo Raiders">
+      </div>
+      <div class="field-group">
+        <label>Drivetrain</label>
+        <div class="yn-row" id="f-drivetrain">
+          <button data-val="Mecanum">Mecanum</button>
+          <button data-val="Tank">Tank</button>
+          <button data-val="Other">Other</button>
+        </div>
+      </div>
+      <div class="field-group">
+        <label>Driver Skill (1-5)</label>
+        <div class="rating-row" id="f-driverRating">
+          <button data-val="1">1</button>
+          <button data-val="2">2</button>
+          <button data-val="3">3</button>
+          <button data-val="4">4</button>
+          <button data-val="5">5</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="pit-card" id="customFieldsCard">
+      <div class="section-label">Game Questions</div>
+      <div id="customFieldsContainer"></div>
+    </div>
+
+    <div class="pit-card">
+      <div class="section-label">Notes</div>
+      <div class="field-group">
+        <label>Strengths / Weaknesses</label>
+        <textarea id="f-strengths" placeholder="what stood out, good or bad"></textarea>
+      </div>
+      <div class="field-group" style="margin-bottom:0">
+        <label>Overall Notes</label>
+        <textarea id="f-notes" placeholder="general interview notes"></textarea>
+      </div>
+    </div>
+
+    <div class="btn-row">
+      <button class="btn btn-secondary" id="cancelEditBtn" style="display:none">Cancel Edit</button>
+      <button class="btn btn-primary" id="saveTeamBtn">Save Team</button>
+    </div>
+  </div>
+
+  <!-- LIST VIEW -->
+  <div class="view" id="view-list">
+    <div class="list-controls">
+      <input type="text" id="searchInput" placeholder="search team # or name">
+      <select id="sortSelect">
+        <option value="number">Sort: #</option>
+        <option value="rating">Sort: rating</option>
+        <option value="recent">Sort: recent</option>
+      </select>
+    </div>
+    <button class="btn btn-secondary btn-small" id="exportCsvBtn" style="width:100%; margin-bottom:14px;">Export CSV</button>
+    <div id="teamListContainer">
+      <div class="loading-note">loading...</div>
+    </div>
+  </div>
+
+  <!-- CONFIG VIEW -->
+  <div class="view" id="view-config">
+    <p style="color:var(--text-dim); font-size:13px; margin-bottom:16px;">
+      These fields show up on the Scout tab under "Game Questions." Edit them whenever the season's game changes.
+    </p>
+    <div id="configFieldsContainer"></div>
+    <button class="btn btn-secondary" id="addConfigFieldBtn" style="width:100%; margin-top:6px;">+ Add Question</button>
+    <div class="btn-row">
+      <button class="btn btn-primary" id="saveConfigBtn">Save Questions</button>
+    </div>
+  </div>
+
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.15.0/firebase-app.js";
+import {
+  getFirestore, collection, doc, getDoc, getDocs, setDoc, deleteDoc
+} from "https://www.gstatic.com/firebasejs/12.15.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyD89CbRSaXImqDv7scyNVRkyzTqINrciuc",
+  authDomain: "pit-scout.firebaseapp.com",
+  projectId: "pit-scout",
+  storageBucket: "pit-scout.firebasestorage.app",
+  messagingSenderId: "959217038319",
+  appId: "1:959217038319:web:196db1c666fe9e84027c1a",
+  measurementId: "G-5VY70YENT2"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+const TEAMS_COLLECTION = "teams";
+const CONFIG_DOC = "config/fields";
+
+const DEFAULT_FIELDS = [
+  { id: "artifactScoring", label: "Artifact Scoring (goals + volume)", type: "text" },
+  { id: "intakeStyle", label: "Intake Style", type: "select", options: ["Ground pickup", "Human player loaded", "Both"] },
+  { id: "autoReliability", label: "Auto: decodes signal reliably?", type: "yesno" },
+  { id: "endgameLevel", label: "Endgame / Ascent Level", type: "select", options: ["None", "Level 1", "Level 2", "Level 3"] },
+  { id: "cycleTime", label: "Cycle Time", type: "select", options: ["Fast", "Medium", "Slow"] },
+  { id: "allianceNotes", label: "Alliance Compatibility Notes", type: "text" }
+];
+
+let fieldConfig = [];
+let teams = [];
+let editingTeamId = null;
+let currentDrivetrain = null;
+let currentRating = null;
+let customFieldValues = {};
+
+// ---------- toast ----------
+function toast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  setTimeout(() => t.classList.remove("show"), 1800);
+}
+
+// ---------- tabs ----------
+document.querySelectorAll("nav.tabs button").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("nav.tabs button").forEach(b => b.classList.remove("active"));
+    document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+    btn.classList.add("active");
+    document.getElementById("view-" + btn.dataset.view).classList.add("active");
+    if (btn.dataset.view === "list") renderTeamList();
+  });
+});
+
+// ---------- yes/no & rating & drivetrain selectors ----------
+document.getElementById("f-drivetrain").addEventListener("click", e => {
+  if (e.target.tagName !== "BUTTON") return;
+  currentDrivetrain = e.target.dataset.val;
+  [...e.currentTarget.children].forEach(c => c.classList.toggle("selected", c === e.target));
+});
+
+document.getElementById("f-driverRating").addEventListener("click", e => {
+  if (e.target.tagName !== "BUTTON") return;
+  currentRating = e.target.dataset.val;
+  [...e.currentTarget.children].forEach(c => c.classList.toggle("selected", c === e.target));
+});
+
+// ---------- load config ----------
+async function loadFieldConfig() {
+  const ref = doc(db, "config", "fields");
+  const snap = await getDoc(ref);
+  if (snap.exists() && Array.isArray(snap.data().fields) && snap.data().fields.length) {
+    fieldConfig = snap.data().fields;
+  } else {
+    fieldConfig = DEFAULT_FIELDS;
+    await setDoc(ref, { fields: fieldConfig });
+  }
+  renderScoutCustomFields();
+  renderConfigView();
+}
+
+// ---------- render custom fields on scout tab ----------
+function renderScoutCustomFields() {
+  const container = document.getElementById("customFieldsContainer");
+  container.innerHTML = "";
+  fieldConfig.forEach(f => {
+    const wrap = document.createElement("div");
+    wrap.className = "field-group";
+    const label = document.createElement("label");
+    label.textContent = f.label;
+    wrap.appendChild(label);
+
+    if (f.type === "text") {
+      const input = document.createElement("input");
+      input.type = "text";
+      input.value = customFieldValues[f.id] || "";
+      input.addEventListener("input", () => customFieldValues[f.id] = input.value);
+      wrap.appendChild(input);
+    } else if (f.type === "select") {
+      const row = document.createElement("div");
+      row.className = "yn-row";
+      row.style.flexWrap = "wrap";
+      (f.options || []).forEach(opt => {
+        const b = document.createElement("button");
+        b.textContent = opt;
+        b.style.flex = "1 1 30%";
+        b.style.marginBottom = "6px";
+        if (customFieldValues[f.id] === opt) b.classList.add("selected");
+        b.addEventListener("click", () => {
+          customFieldValues[f.id] = opt;
+          [...row.children].forEach(c => c.classList.toggle("selected", c === b));
+        });
+        row.appendChild(b);
+      });
+      wrap.appendChild(row);
+    } else if (f.type === "yesno") {
+      const row = document.createElement("div");
+      row.className = "yn-row";
+      ["Yes", "No"].forEach(opt => {
+        const b = document.createElement("button");
+        b.textContent = opt;
+        if (customFieldValues[f.id] === opt) b.classList.add("selected");
+        b.addEventListener("click", () => {
+          customFieldValues[f.id] = opt;
+          [...row.children].forEach(c => c.classList.toggle("selected", c === b));
+        });
+        row.appendChild(b);
+      });
+      wrap.appendChild(row);
+    } else if (f.type === "rating") {
+      const row = document.createElement("div");
+      row.className = "rating-row";
+      [1,2,3,4,5].forEach(n => {
+        const b = document.createElement("button");
+        b.textContent = n;
+        if (customFieldValues[f.id] === String(n)) b.classList.add("selected");
+        b.addEventListener("click", () => {
+          customFieldValues[f.id] = String(n);
+          [...row.children].forEach(c => c.classList.toggle("selected", c === b));
+        });
+        row.appendChild(b);
+      });
+      wrap.appendChild(row);
+    }
+    container.appendChild(wrap);
+  });
+}
+
+// ---------- config view (editable field definitions) ----------
+function renderConfigView() {
+  const container = document.getElementById("configFieldsContainer");
+  container.innerHTML = "";
+  fieldConfig.forEach((f, idx) => {
+    const card = document.createElement("div");
+    card.className = "config-field";
+
+    const header = document.createElement("div");
+    header.className = "config-field-header";
+    header.innerHTML = `<span class="idx mono">Q${idx + 1}</span>`;
+    const delBtn = document.createElement("button");
+    delBtn.className = "btn btn-danger btn-small";
+    delBtn.textContent = "Remove";
+    delBtn.addEventListener("click", () => {
+      fieldConfig.splice(idx, 1);
+      renderConfigView();
+    });
+    header.appendChild(delBtn);
+    card.appendChild(header);
+
+    const row1 = document.createElement("div");
+    row1.className = "config-field-row";
+    const labelInput = document.createElement("input");
+    labelInput.type = "text";
+    labelInput.placeholder = "Question label";
+    labelInput.value = f.label;
+    labelInput.addEventListener("input", () => f.label = labelInput.value);
+    row1.appendChild(labelInput);
+
+    const typeSelect = document.createElement("select");
+    [["text","Short text"],["select","Dropdown"],["yesno","Yes / No"],["rating","1-5 rating"]].forEach(([val, lbl]) => {
+      const o = document.createElement("option");
+      o.value = val; o.textContent = lbl;
+      if (f.type === val) o.selected = true;
+      typeSelect.appendChild(o);
+    });
+    typeSelect.addEventListener("change", () => {
+      f.type = typeSelect.value;
+      renderConfigView();
+    });
+    row1.appendChild(typeSelect);
+    card.appendChild(row1);
+
+    if (f.type === "select") {
+      const optWrap = document.createElement("div");
+      optWrap.className = "options-input";
+      const optLabel = document.createElement("label");
+      optLabel.textContent = "Options (comma separated)";
+      optWrap.appendChild(optLabel);
+      const optInput = document.createElement("input");
+      optInput.type = "text";
+      optInput.value = (f.options || []).join(", ");
+      optInput.addEventListener("input", () => {
+        f.options = optInput.value.split(",").map(s => s.trim()).filter(Boolean);
+      });
+      optWrap.appendChild(optInput);
+      card.appendChild(optWrap);
+    }
+
+    container.appendChild(card);
+  });
+}
+
+document.getElementById("addConfigFieldBtn").addEventListener("click", () => {
+  fieldConfig.push({ id: "field_" + Date.now(), label: "New Question", type: "text" });
+  renderConfigView();
+});
+
+document.getElementById("saveConfigBtn").addEventListener("click", async () => {
+  // strip blank labels
+  fieldConfig = fieldConfig.filter(f => f.label && f.label.trim());
+  await setDoc(doc(db, "config", "fields"), { fields: fieldConfig });
+  renderScoutCustomFields();
+  toast("Questions saved");
+});
+
+// ---------- save team entry ----------
+document.getElementById("saveTeamBtn").addEventListener("click", async () => {
+  const teamNumber = document.getElementById("f-teamNumber").value.trim();
+  const teamName = document.getElementById("f-teamName").value.trim();
+  if (!teamNumber) { toast("Team number required"); return; }
+
+  const data = {
+    teamNumber,
+    teamName,
+    drivetrain: currentDrivetrain || "",
+    driverRating: currentRating || "",
+    strengths: document.getElementById("f-strengths").value.trim(),
+    notes: document.getElementById("f-notes").value.trim(),
+    custom: { ...customFieldValues },
+    updatedAt: Date.now()
+  };
+
+  await setDoc(doc(db, TEAMS_COLLECTION, teamNumber), data);
+  toast(editingTeamId ? "Team updated" : "Team saved");
+  resetScoutForm();
+  await loadTeams();
+});
+
+document.getElementById("cancelEditBtn").addEventListener("click", resetScoutForm);
+
+function resetScoutForm() {
+  editingTeamId = null;
+  currentDrivetrain = null;
+  currentRating = null;
+  customFieldValues = {};
+  document.getElementById("f-teamNumber").value = "";
+  document.getElementById("f-teamName").value = "";
+  document.getElementById("f-strengths").value = "";
+  document.getElementById("f-notes").value = "";
+  document.querySelectorAll("#f-drivetrain button, #f-driverRating button").forEach(b => b.classList.remove("selected"));
+  document.getElementById("cancelEditBtn").style.display = "none";
+  document.getElementById("f-teamNumber").disabled = false;
+  renderScoutCustomFields();
+}
+
+function loadTeamIntoForm(team) {
+  editingTeamId = team.teamNumber;
+  document.getElementById("f-teamNumber").value = team.teamNumber;
+  document.getElementById("f-teamNumber").disabled = true; // keep doc id stable
+  document.getElementById("f-teamName").value = team.teamName || "";
+  document.getElementById("f-strengths").value = team.strengths || "";
+  document.getElementById("f-notes").value = team.notes || "";
+  currentDrivetrain = team.drivetrain || null;
+  currentRating = team.driverRating || null;
+  customFieldValues = { ...(team.custom || {}) };
+
+  document.querySelectorAll("#f-drivetrain button").forEach(b => b.classList.toggle("selected", b.dataset.val === currentDrivetrain));
+  document.querySelectorAll("#f-driverRating button").forEach(b => b.classList.toggle("selected", b.dataset.val === currentRating));
+  renderScoutCustomFields();
+  document.getElementById("cancelEditBtn").style.display = "block";
+
+  document.querySelectorAll("nav.tabs button").forEach(b => b.classList.remove("active"));
+  document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+  document.querySelector('nav.tabs button[data-view="scout"]').classList.add("active");
+  document.getElementById("view-scout").classList.add("active");
+  window.scrollTo(0, 0);
+}
+
+// ---------- load / render team list ----------
+async function loadTeams() {
+  const snap = await getDocs(collection(db, TEAMS_COLLECTION));
+  teams = [];
+  snap.forEach(d => teams.push(d.data()));
+  document.getElementById("teamCount").textContent = teams.length + (teams.length === 1 ? " team" : " teams");
+  renderTeamList();
+}
+
+function renderTeamList() {
+  const container = document.getElementById("teamListContainer");
+  const search = document.getElementById("searchInput").value.trim().toLowerCase();
+  const sortBy = document.getElementById("sortSelect").value;
+
+  let filtered = teams.filter(t =>
+    !search ||
+    String(t.teamNumber).toLowerCase().includes(search) ||
+    (t.teamName || "").toLowerCase().includes(search)
+  );
+
+  if (sortBy === "number") {
+    filtered.sort((a, b) => Number(a.teamNumber) - Number(b.teamNumber));
+  } else if (sortBy === "rating") {
+    filtered.sort((a, b) => (Number(b.driverRating) || 0) - (Number(a.driverRating) || 0));
+  } else if (sortBy === "recent") {
+    filtered.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  }
+
+  if (!filtered.length) {
+    container.innerHTML = `<div class="empty-state">no teams recorded yet<br>go scout something</div>`;
+    return;
+  }
+
+  container.innerHTML = "";
+  filtered.forEach(t => {
+    const row = document.createElement("div");
+    row.className = "team-row";
+    row.innerHTML = `
+      <div class="team-num-tag">${t.teamNumber}</div>
+      <div class="team-info">
+        <div class="name">${escapeHtml(t.teamName || "unnamed")}</div>
+        <div class="meta">${escapeHtml(t.drivetrain || "")}${t.drivetrain && t.strengths ? " · " : ""}${escapeHtml((t.strengths || "").slice(0, 60))}</div>
+      </div>
+      <div class="team-rating mono">${t.driverRating ? "★" + t.driverRating : ""}</div>
+    `;
+    row.addEventListener("click", () => loadTeamIntoForm(t));
+    container.appendChild(row);
+  });
+}
+
+document.getElementById("searchInput").addEventListener("input", renderTeamList);
+document.getElementById("sortSelect").addEventListener("change", renderTeamList);
+
+function escapeHtml(str) {
+  const div = document.createElement("div");
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+// ---------- CSV export ----------
+document.getElementById("exportCsvBtn").addEventListener("click", () => {
+  if (!teams.length) { toast("No teams to export"); return; }
+  const customHeaders = fieldConfig.map(f => f.label);
+  const headers = ["Team Number", "Team Name", "Drivetrain", "Driver Rating", ...customHeaders, "Strengths/Weaknesses", "Notes"];
+  const rows = teams.map(t => {
+    const customVals = fieldConfig.map(f => (t.custom && t.custom[f.id]) || "");
+    return [t.teamNumber, t.teamName, t.drivetrain, t.driverRating, ...customVals, t.strengths, t.notes]
+      .map(csvEscape).join(",");
+  });
+  const csv = [headers.map(csvEscape).join(","), ...rows].join("\n");
+  const blob = new Blob([csv], { type: "text/csv" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "scouting_data_" + new Date().toISOString().slice(0,10) + ".csv";
+  a.click();
+  URL.revokeObjectURL(url);
+});
+
+function csvEscape(val) {
+  const s = String(val ?? "");
+  if (s.includes(",") || s.includes('"') || s.includes("\n")) {
+    return '"' + s.replace(/"/g, '""') + '"';
+  }
+  return s;
+}
+
+// ---------- init ----------
+(async function init() {
+  try {
+    await loadFieldConfig();
+    await loadTeams();
+  } catch (err) {
+    console.error(err);
+    toast("Firebase not configured yet");
+  }
+})();
+</script>
+
+</body>
+</html>

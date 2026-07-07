@@ -4,21 +4,22 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
 <title>Pit Scout</title>
+<link rel="icon" type="image/x-icon" href="favicon.ico">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
   :root {
-    --bg: #16181c;
-    --surface: #1e2127;
-    --surface-2: #262a31;
-    --border: #2f333c;
-    --text: #e8e6e1;
+    --bg: #000000;
+    --surface: #1a1a1a;
+    --surface-2: #232323;
+    --border: #2e2e2e;
+    --text: #f2f2f2;
     --text-dim: #9098a3;
-    --accent: #d6a84f;
-    --accent-dim: #a5813c;
-    --accent-2: #5b8266;
-    --danger: #c1554d;
-    --danger-dim: #7a3a35;
+    --accent: #ff4c00;
+    --accent-dim: #cc3d00;
+    --accent-2: #ff4c00;
+    --danger: #ff4c00;
+    --danger-dim: #cc3d00;
     --radius: 10px;
   }
 
@@ -44,10 +45,31 @@
     padding: 14px 16px 0 16px;
   }
 
+  .brand {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    margin-bottom: 12px;
+  }
+  .brand img {
+    height: 44px;
+    width: auto;
+    object-fit: contain;
+  }
+  .brand .brand-label {
+    font-family: 'IBM Plex Mono', monospace;
+    font-weight: 600;
+    font-size: 13px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-top: 4px;
+  }
+
   .title-row {
     display: flex;
     align-items: baseline;
-    justify-content: space-between;
+    justify-content: flex-end;
     margin-bottom: 12px;
   }
 
@@ -67,6 +89,36 @@
     font-family: 'IBM Plex Mono', monospace;
     font-size: 12px;
     color: var(--text-dim);
+  }
+
+  .offline-banner {
+    display: none;
+    align-items: center;
+    gap: 6px;
+    background: rgba(193,85,77,0.12);
+    border: 1px solid var(--danger-dim);
+    color: var(--danger);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 7px 10px;
+    border-radius: 8px;
+    margin-bottom: 10px;
+  }
+  .offline-banner.show { display: flex; }
+  .offline-banner .dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--danger);
+    flex-shrink: 0;
+  }
+
+  .pending-tag {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10px;
+    color: var(--danger);
+    border: 1px solid var(--danger-dim);
+    border-radius: 4px;
+    padding: 2px 6px;
+    flex-shrink: 0;
   }
 
   nav.tabs {
@@ -253,6 +305,19 @@
 
   .team-rating { font-family: 'IBM Plex Mono', monospace; font-size: 13px; color: var(--text-dim); flex-shrink: 0; }
 
+  .row-delete-btn {
+    background: transparent;
+    border: 1px solid var(--danger-dim);
+    color: var(--danger);
+    border-radius: 6px;
+    width: 30px;
+    height: 30px;
+    font-size: 13px;
+    line-height: 1;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
   .empty-state {
     text-align: center;
     color: var(--text-dim);
@@ -328,9 +393,16 @@
 <body>
 
 <header>
+  <div class="brand">
+    <img src="MeteorsBanner.png" alt="Meteors 12845">
+    <span class="brand-label">Pit Scout</span>
+  </div>
   <div class="title-row">
-    <h1>Pit <span class="tag">Scout</span></h1>
     <span class="count mono" id="teamCount">0 teams</span>
+  </div>
+  <div class="offline-banner" id="offlineBanner">
+    <span class="dot"></span>
+    <span id="offlineBannerText">Offline — saving locally, will sync when back online</span>
   </div>
   <nav class="tabs">
     <button class="active" data-view="scout">Scout</button>
@@ -391,6 +463,7 @@
     </div>
 
     <div class="btn-row">
+      <button class="btn btn-danger" id="deleteTeamBtn" style="display:none">Delete</button>
       <button class="btn btn-secondary" id="cancelEditBtn" style="display:none">Cancel Edit</button>
       <button class="btn btn-primary" id="saveTeamBtn">Save Team</button>
     </div>
@@ -466,6 +539,63 @@ let currentDrivetrain = null;
 let currentRating = null;
 let customFieldValues = {};
 
+// ---------- offline queue (localStorage-backed) ----------
+const PENDING_KEY = "pitscout_pending_teams";
+let pollInterval = null;
+
+function getPendingQueue() {
+  try { return JSON.parse(localStorage.getItem(PENDING_KEY) || "[]"); }
+  catch { return []; }
+}
+function setPendingQueue(queue) {
+  localStorage.setItem(PENDING_KEY, JSON.stringify(queue));
+}
+function queueForSync(data) {
+  const queue = getPendingQueue();
+  // replace any existing queued entry for the same team number
+  const idx = queue.findIndex(q => q.teamNumber === data.teamNumber);
+  if (idx >= 0) queue[idx] = data; else queue.push(data);
+  setPendingQueue(queue);
+  updateOfflineBanner();
+}
+
+async function syncPendingQueue() {
+  const queue = getPendingQueue();
+  if (!queue.length || !navigator.onLine) return;
+  const stillFailed = [];
+  for (const data of queue) {
+    try {
+      await setDoc(doc(db, TEAMS_COLLECTION, data.teamNumber), data);
+    } catch (err) {
+      stillFailed.push(data);
+    }
+  }
+  setPendingQueue(stillFailed);
+  if (stillFailed.length === 0 && queue.length > 0) {
+    toast("Synced " + queue.length + " offline " + (queue.length === 1 ? "entry" : "entries"));
+  }
+  updateOfflineBanner();
+  await loadTeams();
+}
+
+function updateOfflineBanner() {
+  const banner = document.getElementById("offlineBanner");
+  const text = document.getElementById("offlineBannerText");
+  const pending = getPendingQueue().length;
+  if (!navigator.onLine) {
+    text.textContent = "Offline — saving locally, will sync when back online" + (pending ? ` (${pending} pending)` : "");
+    banner.classList.add("show");
+  } else if (pending > 0) {
+    text.textContent = `Syncing ${pending} offline ${pending === 1 ? "entry" : "entries"}...`;
+    banner.classList.add("show");
+  } else {
+    banner.classList.remove("show");
+  }
+}
+
+window.addEventListener("online", () => { updateOfflineBanner(); syncPendingQueue(); });
+window.addEventListener("offline", updateOfflineBanner);
+
 // ---------- toast ----------
 function toast(msg) {
   const t = document.getElementById("toast");
@@ -481,8 +611,28 @@ document.querySelectorAll("nav.tabs button").forEach(btn => {
     document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
     btn.classList.add("active");
     document.getElementById("view-" + btn.dataset.view).classList.add("active");
-    if (btn.dataset.view === "list") renderTeamList();
+    if (btn.dataset.view === "list") {
+      loadTeams();
+      startPolling();
+    } else {
+      stopPolling();
+    }
   });
+});
+
+function startPolling() {
+  stopPolling();
+  pollInterval = setInterval(() => {
+    if (document.visibilityState === "visible") loadTeams();
+  }, 5000);
+}
+function stopPolling() {
+  if (pollInterval) { clearInterval(pollInterval); pollInterval = null; }
+}
+document.addEventListener("visibilitychange", () => {
+  const listActive = document.getElementById("view-list").classList.contains("active");
+  if (document.visibilityState === "visible" && listActive) startPolling();
+  else stopPolling();
 });
 
 // ---------- yes/no & rating & drivetrain selectors ----------
@@ -673,13 +823,50 @@ document.getElementById("saveTeamBtn").addEventListener("click", async () => {
     updatedAt: Date.now()
   };
 
-  await setDoc(doc(db, TEAMS_COLLECTION, teamNumber), data);
-  toast(editingTeamId ? "Team updated" : "Team saved");
+  if (!navigator.onLine) {
+    queueForSync(data);
+    toast("Offline — saved locally, will sync later");
+    resetScoutForm();
+    renderTeamList();
+    return;
+  }
+
+  try {
+    await setDoc(doc(db, TEAMS_COLLECTION, teamNumber), data);
+    toast(editingTeamId ? "Team updated" : "Team saved");
+  } catch (err) {
+    queueForSync(data);
+    toast("Couldn't reach server — saved locally, will sync later");
+  }
   resetScoutForm();
   await loadTeams();
 });
 
 document.getElementById("cancelEditBtn").addEventListener("click", resetScoutForm);
+
+document.getElementById("deleteTeamBtn").addEventListener("click", async () => {
+  if (!editingTeamId) return;
+  const teamNum = editingTeamId;
+  if (!confirm(`Delete team ${teamNum}? This can't be undone.`)) return;
+
+  // remove from pending offline queue if it's sitting there
+  const queue = getPendingQueue().filter(q => q.teamNumber !== teamNum);
+  setPendingQueue(queue);
+
+  if (navigator.onLine) {
+    try {
+      await deleteDoc(doc(db, TEAMS_COLLECTION, teamNum));
+      toast("Team deleted");
+    } catch (err) {
+      toast("Couldn't delete — check connection");
+      return;
+    }
+  } else {
+    toast("Offline — removed locally, delete will need to sync manually");
+  }
+  resetScoutForm();
+  await loadTeams();
+});
 
 function resetScoutForm() {
   editingTeamId = null;
@@ -692,6 +879,7 @@ function resetScoutForm() {
   document.getElementById("f-notes").value = "";
   document.querySelectorAll("#f-drivetrain button, #f-driverRating button").forEach(b => b.classList.remove("selected"));
   document.getElementById("cancelEditBtn").style.display = "none";
+  document.getElementById("deleteTeamBtn").style.display = "none";
   document.getElementById("f-teamNumber").disabled = false;
   renderScoutCustomFields();
 }
@@ -711,6 +899,7 @@ function loadTeamIntoForm(team) {
   document.querySelectorAll("#f-driverRating button").forEach(b => b.classList.toggle("selected", b.dataset.val === currentRating));
   renderScoutCustomFields();
   document.getElementById("cancelEditBtn").style.display = "block";
+  document.getElementById("deleteTeamBtn").style.display = "block";
 
   document.querySelectorAll("nav.tabs button").forEach(b => b.classList.remove("active"));
   document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
@@ -721,10 +910,30 @@ function loadTeamIntoForm(team) {
 
 // ---------- load / render team list ----------
 async function loadTeams() {
-  const snap = await getDocs(collection(db, TEAMS_COLLECTION));
-  teams = [];
-  snap.forEach(d => teams.push(d.data()));
+  let fetched = [];
+  if (navigator.onLine) {
+    try {
+      const snap = await getDocs(collection(db, TEAMS_COLLECTION));
+      snap.forEach(d => fetched.push(d.data()));
+    } catch (err) {
+      // network hiccup mid-fetch - fall back to whatever we last had plus pending
+      fetched = teams.filter(t => !t.pendingSync);
+    }
+  } else {
+    fetched = teams.filter(t => !t.pendingSync);
+  }
+
+  // overlay pending (unsynced) entries so the list stays current offline
+  const pending = getPendingQueue();
+  pending.forEach(p => {
+    const idx = fetched.findIndex(t => t.teamNumber === p.teamNumber);
+    const marked = { ...p, pendingSync: true };
+    if (idx >= 0) fetched[idx] = marked; else fetched.push(marked);
+  });
+
+  teams = fetched;
   document.getElementById("teamCount").textContent = teams.length + (teams.length === 1 ? " team" : " teams");
+  updateOfflineBanner();
   renderTeamList();
 }
 
@@ -762,9 +971,29 @@ function renderTeamList() {
         <div class="name">${escapeHtml(t.teamName || "unnamed")}</div>
         <div class="meta">${escapeHtml(t.drivetrain || "")}${t.drivetrain && t.strengths ? " · " : ""}${escapeHtml((t.strengths || "").slice(0, 60))}</div>
       </div>
+      ${t.pendingSync ? '<div class="pending-tag">not synced</div>' : ''}
       <div class="team-rating mono">${t.driverRating ? "★" + t.driverRating : ""}</div>
+      <button class="row-delete-btn" title="Delete" aria-label="Delete team ${t.teamNumber}">✕</button>
     `;
     row.addEventListener("click", () => loadTeamIntoForm(t));
+    row.querySelector(".row-delete-btn").addEventListener("click", async (e) => {
+      e.stopPropagation();
+      if (!confirm(`Delete team ${t.teamNumber}?`)) return;
+      const queue = getPendingQueue().filter(q => q.teamNumber !== t.teamNumber);
+      setPendingQueue(queue);
+      if (navigator.onLine) {
+        try {
+          await deleteDoc(doc(db, TEAMS_COLLECTION, t.teamNumber));
+          toast("Team deleted");
+        } catch (err) {
+          toast("Couldn't delete — check connection");
+          return;
+        }
+      } else {
+        toast("Offline — removed locally");
+      }
+      await loadTeams();
+    });
     container.appendChild(row);
   });
 }
@@ -808,9 +1037,11 @@ function csvEscape(val) {
 
 // ---------- init ----------
 (async function init() {
+  updateOfflineBanner();
   try {
     await loadFieldConfig();
     await loadTeams();
+    if (navigator.onLine) await syncPendingQueue();
   } catch (err) {
     console.error(err);
     toast("Firebase not configured yet");
